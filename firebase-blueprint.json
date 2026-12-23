@@ -1,0 +1,656 @@
+{
+  "entities": {
+    "AuthorizedController": {
+      "title": "AuthorizedController",
+      "description": "A Google account authorized by saputragadel@gmail.com to remotely control and edit the SATPAM RSMPP system.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase Google account email address granted remote control."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Officer name or role label for display in the access control list."
+        },
+        "canEdit": {
+          "type": "boolean",
+          "description": "Whether this Google account currently has active remote control edit permissions."
+        },
+        "unitId": {
+          "type": "string",
+          "description": "Operational unit ID assigned to this Google account (e.g., unit_satpam, unit_parkir, unit_supir, or ALL)."
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "Email of the super admin who granted this permission."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "canEdit",
+        "grantedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PocketBookSection": {
+      "title": "PocketBookSection",
+      "description": "A section or floor in Mode Buku Saku Satpam (e.g., LOBBY, IGD, RUANG ZENAZAH, LANTAI 1-4) containing Word-style formatted text, images, and videos.",
+      "type": "object",
+      "properties": {
+        "hospitalCode": {
+          "type": "string",
+          "enum": ["RSMPP"],
+          "description": "Tenant hospital scope identifier for RS Mitra Plumbon Patrol."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display name of the section or floor (e.g., LOBBY, IGD, LANTAI 1)."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Short operational summary or area description."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["AREA_KHUSUS", "LANTAI"],
+          "description": "Whether this entry is a dedicated facility area or a numbered floor."
+        },
+        "unitId": {
+          "type": "string",
+          "description": "Optional operational unit ID (e.g., unit_satpam, unit_parkir, unit_supir)."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display ordering index."
+        },
+        "blocks": {
+          "type": "array",
+          "description": "Ordered list of rich text, image, and video content blocks (native Firestore maps)."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the creator."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Email or UID of the last editor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "hospitalCode",
+        "title",
+        "subtitle",
+        "category",
+        "sortOrder",
+        "blocks",
+        "createdBy",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FireAlarmFloor": {
+      "title": "FireAlarmFloor",
+      "description": "A floor in Mode Zona Fire Alarm containing numbered fire zones (Zona 1, 2, 3, 4, 5, etc.), each mapped to one or more hospital rooms.",
+      "type": "object",
+      "properties": {
+        "hospitalCode": {
+          "type": "string",
+          "enum": ["RSMPP"],
+          "description": "Tenant hospital scope identifier for RS Mitra Plumbon Patrol."
+        },
+        "floorNumber": {
+          "type": "integer",
+          "description": "Numeric floor order (e.g., 0 for Ground/Lobby, 1 for Lantai 1)."
+        },
+        "floorName": {
+          "type": "string",
+          "description": "Display floor name (e.g., LANTAI 2)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional operational overview of the floor."
+        },
+        "zones": {
+          "type": "array",
+          "description": "List of fire alarm zone maps, each with zoneId, zoneNumber, zoneLabel, rooms list, aparCount, hydrantCount, evacuationRouteCount, and safety notes."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the creator."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Email or UID of the last editor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "hospitalCode",
+        "floorNumber",
+        "floorName",
+        "description",
+        "zones",
+        "createdBy",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApprovalSignature": {
+      "title": "ApprovalSignature",
+      "description": "Official approval signature slot in the RSMPP hierarchy (1. Direktur, 2. KA BAG, 3. KA SUBAG, 4. Pembuat).",
+      "type": "object",
+      "properties": {
+        "hospitalCode": {
+          "type": "string",
+          "enum": ["RSMPP"],
+          "description": "Tenant hospital scope identifier for RS Mitra Plumbon Patrol."
+        },
+        "rank": {
+          "type": "integer",
+          "description": "Hierarchy level (1 = Direktur, 2 = KA BAG, 3 = KA SUBAG, 4 = Pembuat)."
+        },
+        "roleTitle": {
+          "type": "string",
+          "description": "Official role heading (DIREKTUR, KA BAG, KA SUBAG, PEMBUAT)."
+        },
+        "signerName": {
+          "type": "string",
+          "description": "Full name of the signing official."
+        },
+        "nipOrTitle": {
+          "type": "string",
+          "description": "Official position description or employee ID."
+        },
+        "signatureDataUrl": {
+          "type": "string",
+          "description": "Base64 PNG/JPEG data URL of drawn or uploaded signature image."
+        },
+        "signedDate": {
+          "type": "string",
+          "description": "Formatted date of approval signature."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["MENUNGGU", "DISAHKAN"],
+          "description": "Approval signature status."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional endorsement note."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the creator."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Email or UID of the last editor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "hospitalCode",
+        "rank",
+        "roleTitle",
+        "signerName",
+        "nipOrTitle",
+        "signatureDataUrl",
+        "signedDate",
+        "status",
+        "notes",
+        "createdBy",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OperationalUnit": {
+      "title": "OperationalUnit",
+      "description": "Operational work unit at RS Mitra Plumbon Patrol (e.g., SATPAM, PARKIR, SUPIR) managed by saputragadel@gmail.com.",
+      "type": "object",
+      "properties": {
+        "hospitalCode": {
+          "type": "string",
+          "enum": ["RSMPP"],
+          "description": "Tenant hospital scope identifier for RS Mitra Plumbon Patrol."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the operational unit (e.g., SATPAM, PARKIR, SUPIR)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional description of the unit's responsibilities."
+        },
+        "rules": {
+          "type": "string",
+          "description": "Unit-specific operational rules and regulations (different for each unit)."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display ordering index."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the creator."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Email or UID of the last editor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "hospitalCode",
+        "name",
+        "description",
+        "sortOrder",
+        "createdBy",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Metadata for an original uncompressed photo stored across binary chunks in Firestore so full-resolution documents sync cleanly across devices.",
+      "type": "object",
+      "properties": {
+        "hospitalCode": {
+          "type": "string",
+          "enum": ["RSMPP"],
+          "description": "Tenant hospital scope identifier."
+        },
+        "unitId": {
+          "type": "string",
+          "description": "Operational unit scope (unit_satpam, unit_parkir, etc., or ALL for shared approval signatures)."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Original image MIME type (e.g., image/jpeg, image/png, image/webp)."
+        },
+        "byteSize": {
+          "type": "integer",
+          "description": "Exact original uncompressed byte size of the photo."
+        },
+        "chunkCount": {
+          "type": "integer",
+          "description": "Number of binary chunk documents in the chunks subcollection."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the uploader."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        }
+      },
+      "required": [
+        "hospitalCode",
+        "unitId",
+        "mimeType",
+        "byteSize",
+        "chunkCount",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "MediaAssetChunk": {
+      "title": "MediaAssetChunk",
+      "description": "Raw binary chunk (Firestore Blob) of an original uncompressed photo.",
+      "type": "object",
+      "properties": {
+        "hospitalCode": {
+          "type": "string",
+          "enum": ["RSMPP"],
+          "description": "Denormalized hospital scope."
+        },
+        "unitId": {
+          "type": "string",
+          "description": "Denormalized unit scope."
+        },
+        "index": {
+          "type": "integer",
+          "description": "Zero-based chunk order index."
+        },
+        "data": {
+          "type": "string",
+          "format": "byte",
+          "description": "Raw binary bytes stored as a Firestore Blob (up to 750KB)."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the uploader."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        }
+      },
+      "required": [
+        "hospitalCode",
+        "unitId",
+        "index",
+        "data",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "SecurityArchive": {
+      "title": "SecurityArchive",
+      "description": "Security Unit archive entry covering date-indexed Incident Reports (Laporan Kejadian) and Security Documents (Dokumen Keamanan) with optional original file/photo attachment.",
+      "type": "object",
+      "properties": {
+        "hospitalCode": { "type": "string", "enum": ["RSMPP"] },
+        "unitId": { "type": "string", "description": "Scoped to Unit Keamanan (unit_satpam)." },
+        "archiveType": { "type": "string", "enum": ["INCIDENT_REPORT", "SECURITY_DOCUMENT"] },
+        "title": { "type": "string" },
+        "eventDate": { "type": "string", "description": "ISO date YYYY-MM-DD for chronological sorting and date filtering." },
+        "eventTime": { "type": "string" },
+        "location": { "type": "string" },
+        "documentNumber": { "type": "string" },
+        "documentSubCategory": { "type": "string" },
+        "officerName": { "type": "string" },
+        "status": { "type": "string", "enum": ["SELESAI", "TINDAK_LANJUT", "DARURAT", "ARSIP"] },
+        "description": { "type": "string" },
+        "attachmentUrl": { "type": "string" },
+        "attachmentFileName": { "type": "string" },
+        "attachmentMimeType": { "type": "string" },
+        "attachmentByteSize": { "type": "integer" },
+        "attachmentRotationDegrees": { "type": "integer" },
+        "reporterEmail": { "type": "string", "description": "Verified Google email of the officer who submitted the report." },
+        "reporterUnitName": { "type": "string", "description": "Operational unit name of the reporting officer." },
+        "readByAdmin": { "type": "boolean", "description": "Whether saputragadel@gmail.com has read the incoming incident report." },
+        "adminReadBy": { "type": "string", "description": "Email of Super Admin who read the report." },
+        "adminConfirmed": { "type": "boolean", "description": "Whether saputragadel@gmail.com has clicked Confirm on the incoming incident report." },
+        "adminConfirmedBy": { "type": "string", "description": "Email of Super Admin who confirmed the report." },
+        "createdBy": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hospitalCode",
+        "unitId",
+        "archiveType",
+        "title",
+        "eventDate",
+        "status",
+        "description",
+        "createdBy",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RegistrationRequest": {
+      "title": "RegistrationRequest",
+      "description": "Self-registration request submitted by a newly signed-in unregistered Google account (Email, Nama, Jabatan, Unit) awaiting confirmation by saputragadel@gmail.com.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the applicant."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified lowercase Google account email."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Full name entered by the applicant (Nama)."
+        },
+        "jobTitle": {
+          "type": "string",
+          "description": "Job title or position entered by the applicant (Jabatan)."
+        },
+        "requestedUnitId": {
+          "type": "string",
+          "description": "Operational unit ID requested (e.g., unit_satpam, unit_parkir, unit_supir, ALL)."
+        },
+        "requestedUnitName": {
+          "type": "string",
+          "description": "Display name of the requested unit."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "APPROVED", "REJECTED"],
+          "description": "Admin review status."
+        },
+        "reviewedBy": {
+          "type": "string",
+          "description": "Super Admin email who confirmed or rejected the request."
+        },
+        "reviewNote": {
+          "type": "string",
+          "description": "Optional note from Super Admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "fullName",
+        "jobTitle",
+        "requestedUnitId",
+        "requestedUnitName",
+        "status",
+        "reviewedBy",
+        "reviewNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IncidentTemplate": {
+      "title": "IncidentTemplate",
+      "description": "Custom incident report template defined exclusively by saputragadel@gmail.com so registered users can create incident reports following the admin's desired structure.",
+      "type": "object",
+      "properties": {
+        "hospitalCode": { "type": "string", "enum": ["RSMPP"] },
+        "templateName": { "type": "string", "description": "Display name of the template." },
+        "category": { "type": "string", "description": "Optional category tag." },
+        "defaultTitle": { "type": "string", "description": "Suggested default report title." },
+        "defaultLocation": { "type": "string", "description": "Suggested default location." },
+        "defaultStatus": { "type": "string", "enum": ["SELESAI", "TINDAK_LANJUT", "DARURAT"] },
+        "bodyTemplate": { "type": "string", "description": "Pre-formatted Word/Office template body text." },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hospitalCode",
+        "templateName",
+        "category",
+        "defaultTitle",
+        "defaultLocation",
+        "defaultStatus",
+        "bodyTemplate",
+        "sortOrder",
+        "active",
+        "createdBy",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DocumentCategory": {
+      "title": "DocumentCategory",
+      "description": "Custom document category for Dokumen Keamanan managed exclusively by saputragadel@gmail.com and readable by all registered users.",
+      "type": "object",
+      "properties": {
+        "hospitalCode": { "type": "string", "enum": ["RSMPP"] },
+        "name": { "type": "string", "description": "Category display name." },
+        "sortOrder": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hospitalCode",
+        "name",
+        "sortOrder",
+        "createdBy",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmergencyContact": {
+      "title": "EmergencyContact",
+      "description": "Important and emergency phone contacts for RS Mitra Plumbon Patrol (Damkar, Polsek, IGD, PLN, Internal, etc.) synced live to all registered staff.",
+      "type": "object",
+      "properties": {
+        "hospitalCode": { "type": "string", "enum": ["RSMPP"] },
+        "name": { "type": "string", "description": "Display name of the contact or agency (e.g., Damkar Kab. Cirebon, Polsek Plumbon)." },
+        "phoneNumber": { "type": "string", "description": "Primary phone number." },
+        "alternatePhone": { "type": "string", "description": "Optional alternate phone or WhatsApp number." },
+        "category": { "type": "string", "enum": ["DARURAT", "KEAMANAN", "MEDIS", "UTILITAS", "INTERNAL", "LAINNYA"] },
+        "unitOrAgency": { "type": "string", "description": "Department, agency, or unit label." },
+        "addressOrLocation": { "type": "string", "description": "Optional station address or location note." },
+        "notes": { "type": "string", "description": "Optional operational calling notes." },
+        "pinned": { "type": "boolean", "description": "Whether this contact is pinned to top priority." },
+        "sortOrder": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hospitalCode",
+        "name",
+        "phoneNumber",
+        "alternatePhone",
+        "category",
+        "unitOrAgency",
+        "addressOrLocation",
+        "notes",
+        "pinned",
+        "sortOrder",
+        "createdBy",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/authorized_controllers/{emailKey}": {
+      "schema": { "$ref": "#/entities/AuthorizedController" },
+      "description": "Remote-control access grants managed exclusively by super admin saputragadel@gmail.com. Document ID is the sanitized lowercase email key."
+    },
+    "/registration_requests/{emailKey}": {
+      "schema": { "$ref": "#/entities/RegistrationRequest" },
+      "description": "Self-registration requests submitted by unregistered Google accounts waiting for review by saputragadel@gmail.com."
+    },
+    "/pocket_book_sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/PocketBookSection" },
+      "description": "Hospital security pocket book sections and floors synced in real time across RSMPP security officers."
+    },
+    "/fire_alarm_floors/{floorId}": {
+      "schema": { "$ref": "#/entities/FireAlarmFloor" },
+      "description": "Hospital fire alarm floor and zone directory for rapid emergency location lookup."
+    },
+    "/approval_signatures/{slotId}": {
+      "schema": { "$ref": "#/entities/ApprovalSignature" },
+      "description": "Hierarchical approval signatures (1. Direktur, 2. KA BAG, 3. KA SUBAG, 4. Pembuat) synced live to all devices."
+    },
+    "/operational_units/{unitId}": {
+      "schema": { "$ref": "#/entities/OperationalUnit" },
+      "description": "Operational units (SATPAM, PARKIR, SUPIR, and custom units) displayed above the search bar and synced live."
+    },
+    "/media_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Original uncompressed photo metadata synced across RSMPP devices."
+    },
+    "/media_assets/{assetId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/MediaAssetChunk" },
+      "description": "Ordered binary Blob chunks containing exact original photo or document bytes."
+    },
+    "/security_archives/{archiveId}": {
+      "schema": { "$ref": "#/entities/SecurityArchive" },
+      "description": "Security Unit incident reports by date and security documents synced live for Unit Keamanan."
+    },
+    "/incident_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/IncidentTemplate" },
+      "description": "Custom incident report templates managed exclusively by super admin saputragadel@gmail.com and readable by all registered users."
+    },
+    "/document_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/DocumentCategory" },
+      "description": "Security document categories managed exclusively by super admin saputragadel@gmail.com and readable by all registered users."
+    },
+    "/emergency_contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/EmergencyContact" },
+      "description": "Important and emergency contacts directory (Damkar, Polsek, Medis, PLN, Internal) synced live across RSMPP devices."
+    }
+  }
+}

@@ -1,0 +1,875 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() > 3 &&
+             request.auth.token.email_verified == true;
+    }
+
+    function normalizedEmailKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    // Exclusive Super Admin: ONLY saputragadel@gmail.com with verified email
+    function isSuperAdmin() {
+      return hasVerifiedEmail() &&
+             request.auth.token.email.lower() == 'saputragadel@gmail.com';
+    }
+
+    // Account registration grant managed exclusively by saputragadel@gmail.com
+    function hasAccountGrant() {
+      return hasVerifiedEmail() &&
+             exists(/databases/$(database)/documents/authorized_controllers/$(normalizedEmailKey()));
+    }
+
+    function accountGrant() {
+      return get(/databases/$(database)/documents/authorized_controllers/$(normalizedEmailKey())).data;
+    }
+
+    function grantedUnitId() {
+      return ('unitId' in accountGrant() && accountGrant().unitId is string && accountGrant().unitId.size() > 0)
+        ? accountGrant().unitId
+        : (accountGrant().canEdit == true ? 'ALL' : 'unit_satpam');
+    }
+
+    function isRegisteredUser() {
+      return isSuperAdmin() || hasAccountGrant();
+    }
+
+    function hasAllUnitsAccess() {
+      return isSuperAdmin() || (hasAccountGrant() && grantedUnitId() == 'ALL');
+    }
+
+    function canAccessUnit(targetUnitId) {
+      return isSuperAdmin() || (
+        hasAccountGrant() && (
+          grantedUnitId() == 'ALL' ||
+          grantedUnitId() == targetUnitId
+        )
+      );
+    }
+
+    function canReadMediaUnit(targetUnitId) {
+      return isSuperAdmin() || (
+        hasAccountGrant() && (
+          targetUnitId == 'ALL' ||
+          grantedUnitId() == 'ALL' ||
+          grantedUnitId() == targetUnitId
+        )
+      );
+    }
+
+    function sectionUnitId(data) {
+      return ('unitId' in data && data.unitId is string && data.unitId.size() > 0)
+        ? data.unitId
+        : 'unit_satpam';
+    }
+
+    // Authorized remote controller check: Super Admin OR active edit grant in /authorized_controllers
+    function isAuthorizedController() {
+      return isSuperAdmin() || (
+        hasAccountGrant() &&
+        accountGrant().canEdit == true
+      );
+    }
+
+    function isSelfEmailKey(emailKey) {
+      return hasVerifiedEmail() && normalizedEmailKey() == emailKey;
+    }
+
+    // Security Archive access: Super Admin, ALL-unit accounts, or Unit Keamanan (unit_satpam / unit_keamanan)
+    function canAccessSecurityArchive() {
+      return isSuperAdmin() || (
+        hasAccountGrant() && (
+          grantedUnitId() == 'ALL' ||
+          grantedUnitId() == 'unit_satpam' ||
+          grantedUnitId() == 'unit_keamanan'
+        )
+      );
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidAuthorizedController(data, emailKey) {
+      return data.keys().hasAll(['email', 'displayName', 'canEdit', 'grantedBy', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['email', 'displayName', 'canEdit', 'unitId', 'grantedBy', 'createdAt', 'updatedAt']) &&
+             data.email is string &&
+             data.email.size() >= 5 && data.email.size() <= 120 &&
+             data.email == data.email.lower() &&
+             data.email.replace('[^a-z0-9]', '_') == emailKey &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.canEdit is bool &&
+             (!('unitId' in data) || (data.unitId is string && data.unitId.size() >= 1 && data.unitId.size() <= 128)) &&
+             data.grantedBy is string &&
+             data.grantedBy.size() >= 5 && data.grantedBy.size() <= 120 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDocumentCategory(data) {
+      return data.keys().hasAll([
+               'hospitalCode', 'name', 'sortOrder', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hospitalCode', 'name', 'sortOrder', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.hospitalCode == 'RSMPP' &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidIncidentTemplate(data) {
+      return data.keys().hasAll([
+               'hospitalCode', 'templateName', 'category', 'defaultTitle',
+               'defaultLocation', 'defaultStatus', 'bodyTemplate', 'sortOrder',
+               'active', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hospitalCode', 'templateName', 'category', 'defaultTitle',
+               'defaultLocation', 'defaultStatus', 'bodyTemplate', 'sortOrder',
+               'active', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.hospitalCode == 'RSMPP' &&
+             data.templateName is string && data.templateName.size() >= 1 && data.templateName.size() <= 100 &&
+             data.category is string && data.category.size() <= 60 &&
+             data.defaultTitle is string && data.defaultTitle.size() <= 140 &&
+             data.defaultLocation is string && data.defaultLocation.size() <= 120 &&
+             data.defaultStatus in ['SELESAI', 'TINDAK_LANJUT', 'DARURAT'] &&
+             data.bodyTemplate is string && data.bodyTemplate.size() >= 1 && data.bodyTemplate.size() <= 6000 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.active is bool &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPocketBookSection(data) {
+      return data.keys().hasAll([
+               'hospitalCode', 'title', 'subtitle', 'category',
+               'sortOrder', 'blocks', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hospitalCode', 'title', 'subtitle', 'category', 'unitId',
+               'sortOrder', 'blocks', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.hospitalCode == 'RSMPP' &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.subtitle is string && data.subtitle.size() <= 200 &&
+             data.category in ['AREA_KHUSUS', 'LANTAI'] &&
+             (!('unitId' in data) || (data.unitId is string && data.unitId.size() >= 1 && data.unitId.size() <= 128)) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.blocks is list && data.blocks.size() <= 30 &&
+             (data.blocks.size() == 0 || data.blocks[0] is map) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFireAlarmFloor(data) {
+      return data.keys().hasAll([
+               'hospitalCode', 'floorNumber', 'floorName', 'description',
+               'zones', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hospitalCode', 'floorNumber', 'floorName', 'description',
+               'zones', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.hospitalCode == 'RSMPP' &&
+             data.floorNumber is int && data.floorNumber >= -5 && data.floorNumber <= 100 &&
+             data.floorName is string && data.floorName.size() >= 1 && data.floorName.size() <= 80 &&
+             data.description is string && data.description.size() <= 200 &&
+             data.zones is list && data.zones.size() <= 50 &&
+             (data.zones.size() == 0 || data.zones[0] is map) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidEmergencyContact(data) {
+      return data.keys().hasAll([
+               'hospitalCode', 'name', 'phoneNumber', 'alternatePhone',
+               'category', 'unitOrAgency', 'addressOrLocation', 'notes',
+               'pinned', 'sortOrder', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hospitalCode', 'name', 'phoneNumber', 'alternatePhone',
+               'category', 'unitOrAgency', 'addressOrLocation', 'notes',
+               'pinned', 'sortOrder', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.hospitalCode == 'RSMPP' &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.phoneNumber is string && data.phoneNumber.size() >= 1 && data.phoneNumber.size() <= 40 &&
+             data.alternatePhone is string && data.alternatePhone.size() <= 40 &&
+             data.category in ['DARURAT', 'KEAMANAN', 'MEDIS', 'UTILITAS', 'INTERNAL', 'LAINNYA'] &&
+             data.unitOrAgency is string && data.unitOrAgency.size() <= 80 &&
+             data.addressOrLocation is string && data.addressOrLocation.size() <= 160 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.pinned is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidApprovalSignature(data) {
+      return data.keys().hasAll([
+               'hospitalCode', 'rank', 'roleTitle', 'signerName', 'nipOrTitle',
+               'signatureDataUrl', 'signedDate', 'status', 'notes',
+               'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hospitalCode', 'rank', 'roleTitle', 'signerName', 'nipOrTitle',
+               'signatureDataUrl', 'signedDate', 'status', 'notes',
+               'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.hospitalCode == 'RSMPP' &&
+             data.rank is int && data.rank >= 1 && data.rank <= 10 &&
+             data.roleTitle is string && data.roleTitle.size() >= 1 && data.roleTitle.size() <= 60 &&
+             data.signerName is string && data.signerName.size() <= 100 &&
+             data.nipOrTitle is string && data.nipOrTitle.size() <= 120 &&
+             data.signatureDataUrl is string && data.signatureDataUrl.size() <= 240000 &&
+             data.signedDate is string && data.signedDate.size() <= 60 &&
+             data.status in ['MENUNGGU', 'DISAHKAN'] &&
+             data.notes is string && data.notes.size() <= 250 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidOperationalUnit(data) {
+      return data.keys().hasAll([
+               'hospitalCode', 'name', 'description', 'sortOrder',
+               'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hospitalCode', 'name', 'description', 'rules', 'sortOrder',
+               'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.hospitalCode == 'RSMPP' &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.description is string && data.description.size() <= 200 &&
+             (!('rules' in data) || (data.rules is string && data.rules.size() <= 4000)) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll([
+               'hospitalCode', 'unitId', 'mimeType', 'byteSize', 'chunkCount', 'createdBy', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hospitalCode', 'unitId', 'mimeType', 'byteSize', 'chunkCount', 'createdBy', 'createdAt'
+             ]) &&
+             data.hospitalCode == 'RSMPP' &&
+             data.unitId is string && data.unitId.size() >= 1 && data.unitId.size() <= 128 &&
+             data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 128 &&
+             data.byteSize is int && data.byteSize >= 1 && data.byteSize <= 25000000 &&
+             data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 40 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidMediaAssetChunk(data) {
+      return data.keys().hasAll([
+               'hospitalCode', 'unitId', 'index', 'data', 'createdBy', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hospitalCode', 'unitId', 'index', 'data', 'createdBy', 'createdAt'
+             ]) &&
+             data.hospitalCode == 'RSMPP' &&
+             data.unitId is string && data.unitId.size() >= 1 && data.unitId.size() <= 128 &&
+             data.index is int && data.index >= 0 && data.index < 40 &&
+             data.data is bytes && data.data.size() >= 1 && data.data.size() <= 750000 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSecurityArchive(data) {
+      return data.keys().hasAll([
+               'hospitalCode', 'unitId', 'archiveType', 'title', 'eventDate', 'eventTime',
+               'location', 'documentNumber', 'documentSubCategory', 'officerName', 'status',
+               'description', 'attachmentUrl', 'attachmentFileName', 'attachmentMimeType',
+               'attachmentByteSize', 'attachmentRotationDegrees',
+               'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hospitalCode', 'unitId', 'archiveType', 'title', 'eventDate', 'eventTime',
+               'location', 'documentNumber', 'documentSubCategory', 'officerName', 'status',
+               'description', 'attachmentUrl', 'attachmentFileName', 'attachmentMimeType',
+               'attachmentByteSize', 'attachmentRotationDegrees',
+               'reporterEmail', 'reporterUnitName', 'readByAdmin', 'adminReadBy',
+               'adminConfirmed', 'adminConfirmedBy',
+               'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.hospitalCode == 'RSMPP' &&
+             data.unitId == 'unit_satpam' &&
+             data.archiveType in ['INCIDENT_REPORT', 'SECURITY_DOCUMENT'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.eventDate is string && data.eventDate.size() == 10 &&
+             data.eventTime is string && data.eventTime.size() <= 30 &&
+             data.location is string && data.location.size() <= 120 &&
+             data.documentNumber is string && data.documentNumber.size() <= 80 &&
+             data.documentSubCategory is string && data.documentSubCategory.size() <= 60 &&
+             data.officerName is string && data.officerName.size() <= 100 &&
+             data.status in ['SELESAI', 'TINDAK_LANJUT', 'DARURAT', 'ARSIP'] &&
+             data.description is string && data.description.size() <= 6000 &&
+             data.attachmentUrl is string && data.attachmentUrl.size() <= 240000 &&
+             data.attachmentFileName is string && data.attachmentFileName.size() <= 180 &&
+             data.attachmentMimeType is string && data.attachmentMimeType.size() <= 128 &&
+             data.attachmentByteSize is int && data.attachmentByteSize >= 0 && data.attachmentByteSize <= 25000000 &&
+             data.attachmentRotationDegrees is int && data.attachmentRotationDegrees in [0, 90, 180, 270] &&
+             (!('reporterEmail' in data) || (data.reporterEmail is string && data.reporterEmail.size() <= 120)) &&
+             (!('reporterUnitName' in data) || (data.reporterUnitName is string && data.reporterUnitName.size() <= 60)) &&
+             (!('readByAdmin' in data) || data.readByAdmin is bool) &&
+             (!('adminReadBy' in data) || (data.adminReadBy is string && data.adminReadBy.size() <= 120)) &&
+             (!('adminConfirmed' in data) || data.adminConfirmed is bool) &&
+             (!('adminConfirmedBy' in data) || (data.adminConfirmedBy is string && data.adminConfirmedBy.size() <= 120)) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRegistrationRequest(data, emailKey) {
+      return data.keys().hasAll([
+               'uid', 'email', 'fullName', 'jobTitle',
+               'requestedUnitId', 'requestedUnitName', 'status',
+               'reviewedBy', 'reviewNote', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'uid', 'email', 'fullName', 'jobTitle',
+               'requestedUnitId', 'requestedUnitName', 'status',
+               'reviewedBy', 'reviewNote', 'createdAt', 'updatedAt'
+             ]) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+             data.email == data.email.lower() &&
+             data.email.replace('[^a-z0-9]', '_') == emailKey &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+             data.jobTitle is string && data.jobTitle.size() >= 2 && data.jobTitle.size() <= 60 &&
+             data.requestedUnitId is string && data.requestedUnitId.size() >= 1 && data.requestedUnitId.size() <= 128 &&
+             data.requestedUnitName is string && data.requestedUnitName.size() >= 1 && data.requestedUnitName.size() <= 60 &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             data.reviewedBy is string && data.reviewedBy.size() <= 120 &&
+             data.reviewNote is string && data.reviewNote.size() <= 250 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTION: /authorized_controllers/{emailKey} ---
+    // PII Isolation: Only Super Admin can list all registered Google accounts; a signed-in user may only GET their own emailKey doc.
+    // Mutations (create/update/delete) are strictly restricted to saputragadel@gmail.com.
+    match /authorized_controllers/{emailKey} {
+      allow get: if isSignedIn() && isValidId(emailKey) && (isSuperAdmin() || isSelfEmailKey(emailKey));
+      allow list: if isSuperAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(emailKey) &&
+                       isValidAuthorizedController(incoming(), emailKey) &&
+                       isSuperAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(emailKey) &&
+                       isValidAuthorizedController(incoming(), emailKey) &&
+                       isSuperAdmin() &&
+                       incoming().email == existing().email &&
+                       incoming().grantedBy == existing().grantedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'canEdit', 'unitId', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(emailKey) && isSuperAdmin();
+    }
+
+    // --- COLLECTION: /registration_requests/{emailKey} ---
+    // Self-registration queue for unregistered Google accounts waiting for admin confirmation.
+    // PII Isolation: Only Super Admin can list all requests; applicants may read/create/update only their own emailKey doc.
+    match /registration_requests/{emailKey} {
+      allow get: if isSignedIn() && isValidId(emailKey) && (isSuperAdmin() || isSelfEmailKey(emailKey));
+      allow list: if isSuperAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(emailKey) &&
+                       isValidRegistrationRequest(incoming(), emailKey) &&
+                       isSelfEmailKey(emailKey) &&
+                       !hasAccountGrant() &&
+                       !isSuperAdmin() &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().reviewedBy == '' &&
+                       incoming().reviewNote == '';
+
+      allow update: if isSignedIn() &&
+                       isValidId(emailKey) &&
+                       isValidRegistrationRequest(incoming(), emailKey) &&
+                       incoming().uid == existing().uid &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isSuperAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'requestedUnitId', 'requestedUnitName', 'status',
+                             'reviewedBy', 'reviewNote', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isSelfEmailKey(emailKey) &&
+                           !hasAccountGrant() &&
+                           !isSuperAdmin() &&
+                           incoming().uid == request.auth.uid &&
+                           incoming().status == 'PENDING' &&
+                           incoming().reviewedBy == '' &&
+                           incoming().reviewNote == '' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'fullName', 'jobTitle', 'requestedUnitId', 'requestedUnitName',
+                             'status', 'reviewedBy', 'reviewNote', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(emailKey) && (isSuperAdmin() || isSelfEmailKey(emailKey));
+    }
+
+    // --- COLLECTION: /pocket_book_sections/{sectionId} ---
+    // Strictly unit-isolated: users assigned to a specific unit can ONLY read/query SOP sections belonging to their own unitId.
+    match /pocket_book_sections/{sectionId} {
+      allow get: if isSignedIn() &&
+                    isValidId(sectionId) &&
+                    resource.data.hospitalCode == 'RSMPP' &&
+                    canAccessUnit(sectionUnitId(resource.data));
+
+      allow list: if isSignedIn() &&
+                     resource.data.hospitalCode == 'RSMPP' &&
+                     (
+                       hasAllUnitsAccess() ||
+                       (hasAccountGrant() && resource.data.unitId == grantedUnitId())
+                     );
+
+      allow create: if isSignedIn() &&
+                       isValidId(sectionId) &&
+                       isValidPocketBookSection(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isAuthorizedController() &&
+                       canAccessUnit(sectionUnitId(incoming()));
+
+      allow update: if isSignedIn() &&
+                       isValidId(sectionId) &&
+                       isValidPocketBookSection(incoming()) &&
+                       incoming().hospitalCode == existing().hospitalCode &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'subtitle', 'category', 'unitId', 'sortOrder', 'blocks', 'updatedBy', 'updatedAt'
+                       ]) &&
+                       isAuthorizedController() &&
+                       canAccessUnit(sectionUnitId(existing())) &&
+                       canAccessUnit(sectionUnitId(incoming()));
+
+      allow delete: if isSignedIn() &&
+                       isValidId(sectionId) &&
+                       isAuthorizedController() &&
+                       canAccessUnit(sectionUnitId(existing()));
+    }
+
+    // --- COLLECTION: /fire_alarm_floors/{floorId} ---
+    match /fire_alarm_floors/{floorId} {
+      allow get: if isSignedIn() && isValidId(floorId) && resource.data.hospitalCode == 'RSMPP' && isRegisteredUser();
+      allow list: if isSignedIn() && resource.data.hospitalCode == 'RSMPP' && isRegisteredUser();
+
+      allow create: if isSignedIn() &&
+                       isValidId(floorId) &&
+                       isValidFireAlarmFloor(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isAuthorizedController();
+
+      allow update: if isSignedIn() &&
+                       isValidId(floorId) &&
+                       isValidFireAlarmFloor(incoming()) &&
+                       incoming().hospitalCode == existing().hospitalCode &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'floorNumber', 'floorName', 'description', 'zones', 'updatedBy', 'updatedAt'
+                       ]) &&
+                       isAuthorizedController();
+
+      allow delete: if isSignedIn() && isValidId(floorId) && isAuthorizedController();
+    }
+
+    // --- COLLECTION: /approval_signatures/{slotId} ---
+    match /approval_signatures/{slotId} {
+      allow get: if isSignedIn() && isValidId(slotId) && resource.data.hospitalCode == 'RSMPP' && isRegisteredUser();
+      allow list: if isSignedIn() && resource.data.hospitalCode == 'RSMPP' && isRegisteredUser();
+
+      allow create: if isSignedIn() &&
+                       isValidId(slotId) &&
+                       isValidApprovalSignature(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isAuthorizedController();
+
+      allow update: if isSignedIn() &&
+                       isValidId(slotId) &&
+                       isValidApprovalSignature(incoming()) &&
+                       incoming().hospitalCode == existing().hospitalCode &&
+                       incoming().rank == existing().rank &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'roleTitle', 'signerName', 'nipOrTitle', 'signatureDataUrl',
+                         'signedDate', 'status', 'notes', 'updatedBy', 'updatedAt'
+                       ]) &&
+                       isAuthorizedController();
+
+      allow delete: if isSignedIn() && isValidId(slotId) && isAuthorizedController();
+    }
+
+    // --- COLLECTION: /operational_units/{unitId} ---
+    // Strictly unit-isolated: single-unit users can ONLY GET their own unit document and CANNOT list or read other units.
+    match /operational_units/{unitId} {
+      allow get: if isSignedIn() &&
+                    isValidId(unitId) &&
+                    canAccessUnit(unitId) &&
+                    (resource == null || resource.data.hospitalCode == 'RSMPP');
+
+      allow list: if isSignedIn() &&
+                     resource.data.hospitalCode == 'RSMPP' &&
+                     hasAllUnitsAccess();
+
+      allow create: if isSignedIn() &&
+                       isValidId(unitId) &&
+                       isValidOperationalUnit(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isAuthorizedController() &&
+                       hasAllUnitsAccess();
+
+      allow update: if isSignedIn() &&
+                       isValidId(unitId) &&
+                       isValidOperationalUnit(incoming()) &&
+                       incoming().hospitalCode == existing().hospitalCode &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'description', 'rules', 'sortOrder', 'updatedBy', 'updatedAt'
+                       ]) &&
+                       isAuthorizedController() &&
+                       canAccessUnit(unitId);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(unitId) &&
+                       isAuthorizedController() &&
+                       hasAllUnitsAccess();
+    }
+
+    // --- COLLECTION: /media_assets/{assetId} & chunks/{chunkId} ---
+    // Stores 100% original uncompressed photos as binary Blob chunks with strict per-unit access isolation.
+    match /media_assets/{assetId} {
+      allow get: if isSignedIn() &&
+                    isValidId(assetId) &&
+                    resource.data.hospitalCode == 'RSMPP' &&
+                    (
+                      isSuperAdmin() ||
+                      resource.data.createdBy == request.auth.uid ||
+                      canReadMediaUnit(sectionUnitId(resource.data))
+                    );
+
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(assetId) &&
+                       isValidMediaAsset(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       (
+                         (
+                           isAuthorizedController() &&
+                           (
+                             incoming().unitId == 'ALL' ||
+                             canAccessUnit(incoming().unitId)
+                           )
+                         ) ||
+                         (
+                           isRegisteredUser() &&
+                           incoming().unitId == ('INCIDENT_' + request.auth.uid)
+                         )
+                       );
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+                       isValidId(assetId) &&
+                       isAuthorizedController() &&
+                       (
+                         existing().unitId == 'ALL' ||
+                         canAccessUnit(existing().unitId)
+                       );
+
+      match /chunks/{chunkId} {
+        allow get: if isSignedIn() &&
+                      isValidId(assetId) &&
+                      isValidId(chunkId) &&
+                      resource.data.hospitalCode == 'RSMPP' &&
+                      (
+                        isSuperAdmin() ||
+                        resource.data.createdBy == request.auth.uid ||
+                        canReadMediaUnit(sectionUnitId(resource.data))
+                      );
+
+        allow list: if false;
+
+        allow create: if isSignedIn() &&
+                         isValidId(assetId) &&
+                         isValidId(chunkId) &&
+                         isValidMediaAssetChunk(incoming()) &&
+                         incoming().createdBy == request.auth.uid &&
+                         (
+                           (
+                             isAuthorizedController() &&
+                             (
+                               incoming().unitId == 'ALL' ||
+                               canAccessUnit(incoming().unitId)
+                             )
+                           ) ||
+                           (
+                             isRegisteredUser() &&
+                             incoming().unitId == ('INCIDENT_' + request.auth.uid)
+                           )
+                         );
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(assetId) &&
+                         isValidId(chunkId) &&
+                         isAuthorizedController() &&
+                         (
+                           existing().unitId == 'ALL' ||
+                           canAccessUnit(existing().unitId)
+                         );
+      }
+    }
+
+    // --- COLLECTION: /security_archives/{archiveId} ---
+    // Account-to-Account Isolation on Incident Reports:
+    // - Registered accounts can submit INCIDENT_REPORT and read ONLY their own reports (createdBy == request.auth.uid).
+    // - SECURITY_DOCUMENT: ONLY Super Admin (saputragadel@gmail.com) can upload/edit/delete; all registered accounts can view & download.
+    // - ONLY Super Admin (saputragadel@gmail.com) can view ALL incident reports across all accounts, edit, delete, mark read, and confirm.
+    match /security_archives/{archiveId} {
+      allow get: if isSignedIn() &&
+                    isValidId(archiveId) &&
+                    resource.data.hospitalCode == 'RSMPP' &&
+                    (
+                      isSuperAdmin() ||
+                      (
+                        isRegisteredUser() && (
+                          (resource.data.archiveType == 'INCIDENT_REPORT' && resource.data.createdBy == request.auth.uid) ||
+                          (resource.data.archiveType == 'SECURITY_DOCUMENT' && resource.data.unitId == 'unit_satpam')
+                        )
+                      )
+                    );
+
+      allow list: if isSignedIn() &&
+                     resource.data.hospitalCode == 'RSMPP' &&
+                     (
+                       isSuperAdmin() ||
+                       (
+                         isRegisteredUser() &&
+                         resource.data.archiveType == 'INCIDENT_REPORT' &&
+                         resource.data.createdBy == request.auth.uid
+                       ) ||
+                       (
+                         isRegisteredUser() &&
+                         resource.data.archiveType == 'SECURITY_DOCUMENT' &&
+                         resource.data.unitId == 'unit_satpam'
+                       )
+                     );
+
+      allow create: if isSignedIn() &&
+                       isValidId(archiveId) &&
+                       isValidSecurityArchive(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       (
+                         isSuperAdmin() ||
+                         (
+                           isRegisteredUser() &&
+                           incoming().archiveType == 'INCIDENT_REPORT' &&
+                           (!('readByAdmin' in incoming()) || incoming().readByAdmin == false) &&
+                           (!('adminReadBy' in incoming()) || incoming().adminReadBy == '') &&
+                           (!('adminConfirmed' in incoming()) || incoming().adminConfirmed == false) &&
+                           (!('adminConfirmedBy' in incoming()) || incoming().adminConfirmedBy == '')
+                         )
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(archiveId) &&
+                       isValidSecurityArchive(incoming()) &&
+                       incoming().hospitalCode == existing().hospitalCode &&
+                       incoming().unitId == existing().unitId &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'archiveType', 'title', 'eventDate', 'eventTime', 'location',
+                         'documentNumber', 'documentSubCategory', 'officerName', 'status',
+                         'description', 'attachmentUrl', 'attachmentFileName',
+                         'attachmentMimeType', 'attachmentByteSize',
+                         'attachmentRotationDegrees', 'reporterEmail', 'reporterUnitName',
+                         'readByAdmin', 'adminReadBy', 'adminConfirmed', 'adminConfirmedBy',
+                         'updatedBy', 'updatedAt'
+                       ]) &&
+                       isSuperAdmin();
+
+      allow delete: if isSignedIn() &&
+                       isValidId(archiveId) &&
+                       existing().hospitalCode == 'RSMPP' &&
+                       isSuperAdmin();
+    }
+
+    // --- COLLECTION: /incident_templates/{templateId} ---
+    // Custom incident report templates managed exclusively by Super Admin (saputragadel@gmail.com)
+    // and readable by all registered RSMPP accounts when creating incident reports.
+    match /incident_templates/{templateId} {
+      allow get: if isSignedIn() &&
+                    isValidId(templateId) &&
+                    resource.data.hospitalCode == 'RSMPP' &&
+                    isRegisteredUser();
+
+      allow list: if isSignedIn() &&
+                     resource.data.hospitalCode == 'RSMPP' &&
+                     isRegisteredUser();
+
+      allow create: if isSignedIn() &&
+                       isValidId(templateId) &&
+                       isValidIncidentTemplate(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isSuperAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(templateId) &&
+                       isValidIncidentTemplate(incoming()) &&
+                       incoming().hospitalCode == existing().hospitalCode &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'templateName', 'category', 'defaultTitle', 'defaultLocation',
+                         'defaultStatus', 'bodyTemplate', 'sortOrder', 'active',
+                         'updatedBy', 'updatedAt'
+                       ]) &&
+                       isSuperAdmin();
+
+      allow delete: if isSignedIn() &&
+                       isValidId(templateId) &&
+                       existing().hospitalCode == 'RSMPP' &&
+                       isSuperAdmin();
+    }
+
+    // --- COLLECTION: /document_categories/{categoryId} ---
+    // Custom security document categories added and edited exclusively by Super Admin (saputragadel@gmail.com)
+    // and readable by all registered accounts.
+    match /document_categories/{categoryId} {
+      allow get: if isSignedIn() &&
+                    isValidId(categoryId) &&
+                    resource.data.hospitalCode == 'RSMPP' &&
+                    isRegisteredUser();
+
+      allow list: if isSignedIn() &&
+                     resource.data.hospitalCode == 'RSMPP' &&
+                     isRegisteredUser();
+
+      allow create: if isSignedIn() &&
+                       isValidId(categoryId) &&
+                       isValidDocumentCategory(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isSuperAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(categoryId) &&
+                       isValidDocumentCategory(incoming()) &&
+                       incoming().hospitalCode == existing().hospitalCode &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'sortOrder', 'updatedBy', 'updatedAt'
+                       ]) &&
+                       isSuperAdmin();
+
+      allow delete: if isSignedIn() &&
+                       isValidId(categoryId) &&
+                       existing().hospitalCode == 'RSMPP' &&
+                       isSuperAdmin();
+    }
+
+    // --- COLLECTION: /emergency_contacts/{contactId} ---
+    // Important & emergency phone directory (Damkar, Polsek, IGD, PLN, Internal RSMPP).
+    // Readable by all registered RSMPP staff; created/edited/deleted by Super Admin & Authorized Controllers.
+    match /emergency_contacts/{contactId} {
+      allow get: if isSignedIn() &&
+                    isValidId(contactId) &&
+                    resource.data.hospitalCode == 'RSMPP' &&
+                    isRegisteredUser();
+
+      allow list: if isSignedIn() &&
+                     resource.data.hospitalCode == 'RSMPP' &&
+                     isRegisteredUser();
+
+      allow create: if isSignedIn() &&
+                       isValidId(contactId) &&
+                       isValidEmergencyContact(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isAuthorizedController();
+
+      allow update: if isSignedIn() &&
+                       isValidId(contactId) &&
+                       isValidEmergencyContact(incoming()) &&
+                       incoming().hospitalCode == existing().hospitalCode &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'phoneNumber', 'alternatePhone', 'category',
+                         'unitOrAgency', 'addressOrLocation', 'notes', 'pinned',
+                         'sortOrder', 'updatedBy', 'updatedAt'
+                       ]) &&
+                       isAuthorizedController();
+
+      allow delete: if isSignedIn() &&
+                       isValidId(contactId) &&
+                       existing().hospitalCode == 'RSMPP' &&
+                       isAuthorizedController();
+    }
+  }
+}

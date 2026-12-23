@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">UmumRsmpp</string>
+    <string name="hospital_full_name">RS Mitra Plumbon Patrol</string>
+    <string name="app_subtitle">Sistem Informasi Keamanan &amp; Tanggap Darurat</string>
+    <string name="sign_in_google">Masuk dengan Akun Google</string>
+    <string name="sign_out">Keluar</string>
+    <string name="nav_pocket_book">Buku Saku</string>
+    <string name="nav_fire_alarm">Fire Alarm</string>
+    <string name="nav_contacts">Kontak Penting</string>
+    <string name="nav_archive">Arsip</string>
+    <string name="nav_signatures">TTD</string>
+    <string name="nav_access_control">Izin Akses</string>
+    <string name="live_sync_active">Sinkron Langsung</string>
+    <string name="role_super_admin">Admin Utama</string>
+    <string name="role_remote_controller">Kontrol Jarak Jauh</string>
+    <string name="role_viewer">Mode Lihat (Satpam)</string>
+    <string name="cd_hospital_banner">Ilustrasi gedung RS Mitra Plumbon Patrol</string>
+    <string name="cd_fire_alarm_banner">Skema zona fire alarm gedung rumah sakit</string>
+    <string name="cd_app_emblem">Logo UmumRsmpp</string>
+    <string name="cd_back">Kembali</string>
+    <string name="cd_add">Tambah</string>
+    <string name="cd_edit">Edit</string>
+    <string name="cd_delete">Hapus</string>
+    <string name="cd_account">Info Akun</string>
+</resources>

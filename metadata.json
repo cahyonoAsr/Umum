@@ -1,0 +1,6 @@
+{
+  "name": "UmumRsmpp",
+  "description": "Aplikasi Informasi RS Mitra Plumbon Patrol: Buku Saku Satpam, Zona Fire Alarm, dan Kontrol Akses Jarak Jauh",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
