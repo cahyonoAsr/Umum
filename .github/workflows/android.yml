@@ -127,6 +127,17 @@ jobs:
         run: |
           ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
 
+      - name: Verify default_web_client_id in Release R8 APK
+        run: |
+          if python3 -c "import zipfile,sys; z=zipfile.ZipFile('app/build/outputs/apk/release/app-release.apk'); sys.exit(0 if b'default_web_client_id' in z.read('resources.arsc') else 1)"; then
+            echo "RELEASE_WEB_CLIENT_ID_STATUS=OK" >> "$GITHUB_ENV"
+            echo "Verified: default_web_client_id survived R8 shrinkResources in app-release.apk."
+          else
+            echo "RELEASE_WEB_CLIENT_ID_STATUS=MISSING" >> "$GITHUB_ENV"
+            echo "::error::default_web_client_id terhapus oleh R8 shrinkResources atau hilang di app-release.apk!"
+            exit 1
+          fi
+
       - name: Ringkasan Ukuran APK/AAB & Status R8
         run: |
           DEBUG_SIZE=$(du -h app/build/outputs/apk/debug/app-debug.apk | cut -f1)
@@ -144,8 +155,14 @@ jobs:
             echo "| Release AAB (R8 + Shrink Resources) | \`$REL_AAB_SIZE\` |"
             echo ""
             echo "- Status \`app/google-services.json\`: \`${FIREBASE_CONFIG_STATUS:-UNKNOWN}\`"
-            echo "- Status \`default_web_client_id\`: \`${WEB_CLIENT_ID_STATUS:-UNKNOWN}\`"
-            echo "- Baris \`mapping.txt\`: \`$MAPPING_LINES\`"
+            echo "- Status \`default_web_client_id\` (Debug): \`${WEB_CLIENT_ID_STATUS:-UNKNOWN}\`"
+            echo "- Status \`default_web_client_id\` (Release R8): \`${RELEASE_WEB_CLIENT_ID_STATUS:-UNKNOWN}\`"
+            if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+              echo "- Baris \`mapping.txt\`: \`$MAPPING_LINES\`"
+            elif [ -f app/build/outputs/mapping/release/mapping.prt ]; then
+              MAPPING_SIZE=$(du -h app/build/outputs/mapping/release/mapping.prt | cut -f1)
+              echo "- Ukuran \`mapping.prt\` (R8): \`$MAPPING_SIZE\`"
+            fi
             echo "- Simbol tidak terpakai dihapus (\`usage.txt\`): \`$USAGE_LINES\` baris"
             if [ "${{ steps.release_keystore.outputs.mode }}" = "secrets" ]; then
               echo "- Status tanda tangan: **Release Secrets terpasang** (siap Play Store & Google Sign-In jika SHA-1 terdaftar)."
@@ -169,6 +186,8 @@ jobs:
           name: UmumRsmpp-r8-mapping
           path: |
             app/build/outputs/mapping/release/mapping.txt
+            app/build/outputs/mapping/release/mapping.prt
+            app/build/outputs/mapping/release/resources.txt
             app/build/outputs/mapping/release/seeds.txt
             app/build/outputs/mapping/release/usage.txt
             app/build/outputs/mapping/release/configuration.txt

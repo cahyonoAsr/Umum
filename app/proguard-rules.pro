@@ -59,6 +59,7 @@
 # 6. Optimization & Third-Party Compatibility
 # -----------------------------------------------------------------------------
 -allowaccessmodification
+-repackageclasses ''
 
 # Silence harmless optional compile-time annotation references from transitive deps
 -dontwarn com.google.errorprone.annotations.**
