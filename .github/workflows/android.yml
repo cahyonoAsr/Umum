@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -64,14 +64,16 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
-      - name: Verify default_web_client_id Generated
+      - name: Verify default_web_client_id in Debug APK
         run: |
-          if grep -q "default_web_client_id" app/build/generated/res/processDebugGoogleServices/values/values.xml 2>/dev/null; then
+          if grep -q "default_web_client_id" app/build/generated/res/processDebugGoogleServices/values/values.xml 2>/dev/null && \
+             python3 -c "import zipfile,sys; z=zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk'); sys.exit(0 if b'default_web_client_id' in z.read('resources.arsc') else 1)"; then
             echo "WEB_CLIENT_ID_STATUS=OK" >> "$GITHUB_ENV"
-            echo "Verified: default_web_client_id generated in debug resources."
+            echo "Verified: default_web_client_id bundled in app-debug.apk."
           else
             echo "WEB_CLIENT_ID_STATUS=MISSING" >> "$GITHUB_ENV"
-            echo "::warning::default_web_client_id tidak ditemukan di generated resources!"
+            echo "::error::default_web_client_id tidak ada di app-debug.apk! Pastikan app/google-services.json ada di folder app/ repo GitHub atau secret GOOGLE_SERVICES_JSON_BASE64 sudah ditambahkan di Settings -> Secrets and variables -> Actions -> Repository secrets."
+            exit 1
           fi
 
       - name: Upload Debug APK Artifact
