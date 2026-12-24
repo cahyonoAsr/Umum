@@ -50,7 +50,11 @@ jobs:
           if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             echo "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > app/google-services.json
           fi
-          if [ ! -f app/google-services.json ]; then
+          if [ -f app/google-services.json ]; then
+            python3 -c "import json,sys; d=json.load(open('app/google-services.json')); pkgs=[c.get('client_info',{}).get('android_client_info',{}).get('package_name') for c in d.get('client',[])]; print('Firebase packages:', pkgs); sys.exit(0 if 'www.satpam.rsmpp' in pkgs else 1)"
+            echo "FIREBASE_CONFIG_STATUS=OK" >> "$GITHUB_ENV"
+          else
+            echo "FIREBASE_CONFIG_STATUS=MISSING" >> "$GITHUB_ENV"
             echo "::warning::app/google-services.json tidak ditemukan. Build tetap dilanjutkan, tetapi login Google & Firestore membutuhkan file app/google-services.json di repo atau secret GOOGLE_SERVICES_JSON_BASE64."
           fi
 
@@ -59,6 +63,16 @@ jobs:
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Verify default_web_client_id Generated
+        run: |
+          if grep -q "default_web_client_id" app/build/generated/res/processDebugGoogleServices/values/values.xml 2>/dev/null; then
+            echo "WEB_CLIENT_ID_STATUS=OK" >> "$GITHUB_ENV"
+            echo "Verified: default_web_client_id generated in debug resources."
+          else
+            echo "WEB_CLIENT_ID_STATUS=MISSING" >> "$GITHUB_ENV"
+            echo "::warning::default_web_client_id tidak ditemukan di generated resources!"
+          fi
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
@@ -127,6 +141,8 @@ jobs:
             echo "| Release APK (R8 + Shrink Resources) | \`$REL_APK_SIZE\` |"
             echo "| Release AAB (R8 + Shrink Resources) | \`$REL_AAB_SIZE\` |"
             echo ""
+            echo "- Status \`app/google-services.json\`: \`${FIREBASE_CONFIG_STATUS:-UNKNOWN}\`"
+            echo "- Status \`default_web_client_id\`: \`${WEB_CLIENT_ID_STATUS:-UNKNOWN}\`"
             echo "- Baris \`mapping.txt\`: \`$MAPPING_LINES\`"
             echo "- Simbol tidak terpakai dihapus (\`usage.txt\`): \`$USAGE_LINES\` baris"
             if [ "${{ steps.release_keystore.outputs.mode }}" = "secrets" ]; then
