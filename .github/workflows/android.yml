@@ -1,4 +1,4 @@
-name: Android CI Build (UmumRsmpp)
+name: Android CI Build & R8 (UmumRsmpp)
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-android:
-    name: Build APK & Jalankan Tes
+    name: Build Debug, Release R8 Full Mode & Tes
     runs-on: ubuntu-latest
 
     steps:
@@ -61,7 +61,7 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/testDebugUnitTest/
 
-      - name: Prepare Release Keystore (Opsional)
+      - name: Prepare Release Keystore (Secrets atau Sementara CI)
         id: release_keystore
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -69,26 +69,81 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/my-upload-key.jks"
+            echo "mode=secrets" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_OUTPUT"
           else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            TEMP_PASS=$(openssl rand -hex 16)
+            echo "::add-mask::$TEMP_PASS"
+            TEMP_KS="$RUNNER_TEMP/ci-temp-upload-key.jks"
+            keytool -genkeypair -v \
+              -keystore "$TEMP_KS" \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 365 \
+              -storepass "$TEMP_PASS" \
+              -keypass "$TEMP_PASS" \
+              -dname "CN=UmumRsmpp CI, O=RSMPP, C=ID"
+            echo "mode=temp" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=$TEMP_KS" >> "$GITHUB_OUTPUT"
+            echo "temp_pass=$TEMP_PASS" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Signed Release APK & AAB (Jika Secrets Terpasang)
-        if: steps.release_keystore.outputs.enabled == 'true'
+      - name: Build Release APK & AAB dengan R8 Full Mode
         env:
-          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
+          KEYSTORE_PATH: ${{ steps.release_keystore.outputs.keystore_path }}
+          STORE_PASSWORD: ${{ steps.release_keystore.outputs.mode == 'secrets' && secrets.STORE_PASSWORD || steps.release_keystore.outputs.temp_pass }}
+          KEY_PASSWORD: ${{ steps.release_keystore.outputs.mode == 'secrets' && secrets.KEY_PASSWORD || steps.release_keystore.outputs.temp_pass }}
+        run: |
+          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
 
-      - name: Upload Release APK & AAB Artifacts
-        if: steps.release_keystore.outputs.enabled == 'true'
+      - name: Ringkasan Ukuran APK/AAB & Status R8
+        run: |
+          DEBUG_SIZE=$(du -h app/build/outputs/apk/debug/app-debug.apk | cut -f1)
+          REL_APK_SIZE=$(du -h app/build/outputs/apk/release/app-release.apk | cut -f1)
+          REL_AAB_SIZE=$(du -h app/build/outputs/bundle/release/app-release.aab | cut -f1)
+          MAPPING_LINES=$(wc -l < app/build/outputs/mapping/release/mapping.txt 2>/dev/null || echo "0")
+          USAGE_LINES=$(wc -l < app/build/outputs/mapping/release/usage.txt 2>/dev/null || echo "0")
+          {
+            echo "## Ringkasan Build R8 Full Mode (UmumRsmpp)"
+            echo ""
+            echo "| Artefak | Ukuran |"
+            echo "| --- | --- |"
+            echo "| Debug APK | \`$DEBUG_SIZE\` |"
+            echo "| Release APK (R8 + Shrink Resources) | \`$REL_APK_SIZE\` |"
+            echo "| Release AAB (R8 + Shrink Resources) | \`$REL_AAB_SIZE\` |"
+            echo ""
+            echo "- Baris \`mapping.txt\`: \`$MAPPING_LINES\`"
+            echo "- Simbol tidak terpakai dihapus (\`usage.txt\`): \`$USAGE_LINES\` baris"
+            if [ "${{ steps.release_keystore.outputs.mode }}" = "secrets" ]; then
+              echo "- Status tanda tangan: **Release Secrets terpasang** (siap Play Store & Google Sign-In jika SHA-1 terdaftar)."
+            else
+              echo "- Status tanda tangan: **Keystore sementara CI** (valid untuk verifikasi ukuran, optimasi R8, dan \`mapping.txt\`; gunakan \`UmumRsmpp-debug-apk\` atau pasang GitHub Secrets untuk Google Sign-In/Play Store)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Release R8 APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: UmumRsmpp-release-builds
+          name: UmumRsmpp-release-r8-builds
           path: |
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      - name: Upload R8 Mapping & Shrink Diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: UmumRsmpp-r8-mapping
+          path: |
+            app/build/outputs/mapping/release/mapping.txt
+            app/build/outputs/mapping/release/seeds.txt
+            app/build/outputs/mapping/release/usage.txt
+            app/build/outputs/mapping/release/configuration.txt
           if-no-files-found: warn
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: |
+          rm -f "$GITHUB_WORKSPACE/my-upload-key.jks" "$RUNNER_TEMP/ci-temp-upload-key.jks"

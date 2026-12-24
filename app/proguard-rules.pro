@@ -1,21 +1,67 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# =============================================================================
+# ProGuard / R8 Full Mode Rules — UmumRsmpp (RS Mitra Plumbon Patrol)
+# =============================================================================
+# AGP automatically emits mapping.txt, seeds.txt, usage.txt, and configuration.txt
+# into app/build/outputs/mapping/release/ for crash retracing & Play Console upload.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# -----------------------------------------------------------------------------
+# 1. Stack Traces, Metadata & Source File Obfuscation
+# -----------------------------------------------------------------------------
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# -----------------------------------------------------------------------------
+# 2. AndroidX @Keep Annotations
+# -----------------------------------------------------------------------------
+-keep @androidx.annotation.Keep class * { *; }
+-keepclassmembers class * {
+    @androidx.annotation.Keep *;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# -----------------------------------------------------------------------------
+# 3. Firebase Firestore Models & Domain Enums (Reflection-Safe in R8 Full Mode)
+# -----------------------------------------------------------------------------
+-keep @com.google.firebase.firestore.IgnoreExtraProperties class * { *; }
+
+-keepclassmembers class com.example.data.** {
+    @com.google.firebase.firestore.DocumentId <fields>;
+    @com.google.firebase.firestore.ServerTimestamp <fields>;
+    @com.google.firebase.firestore.PropertyName <fields>;
+    @com.google.firebase.firestore.PropertyName <methods>;
+    @com.google.firebase.firestore.Exclude <fields>;
+    @com.google.firebase.firestore.Exclude <methods>;
+}
+
+# Preserve Kotlin enum lookup helpers used by domain parsers (fromRaw / valueOf)
+-keepclassmembers enum com.example.data.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
+# -----------------------------------------------------------------------------
+# 4. Room Database (7-Layer Offline Cache)
+# -----------------------------------------------------------------------------
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+
+# -----------------------------------------------------------------------------
+# 5. Safe Stripping of Verbose & Debug Logs in Release Builds
+#    (Preserves Log.i / Log.w / Log.e for real operational diagnostics)
+# -----------------------------------------------------------------------------
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+}
+
+# -----------------------------------------------------------------------------
+# 6. Optimization & Third-Party Compatibility
+# -----------------------------------------------------------------------------
+-allowaccessmodification
+
+# Silence harmless optional compile-time annotation references from transitive deps
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-dontwarn org.checkerframework.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
