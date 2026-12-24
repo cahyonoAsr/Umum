@@ -34,11 +34,24 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare Gradle wrapper & debug keystore
+      - name: Prepare Gradle wrapper, debug keystore & Firebase config
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           chmod +x gradlew
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              echo "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > debug.keystore
+            fi
+          fi
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > app/google-services.json
+          fi
+          if [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json tidak ditemukan. Build tetap dilanjutkan, tetapi login Google & Firestore membutuhkan file app/google-services.json di repo atau secret GOOGLE_SERVICES_JSON_BASE64."
           fi
 
       - name: Run Unit & Robolectric Tests
