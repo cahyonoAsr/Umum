@@ -56,7 +56,13 @@
 }
 
 # -----------------------------------------------------------------------------
-# 6. Optimization & Third-Party Compatibility
+# 6. Jetpack Credential Manager & Google Sign-In (R8 Full Mode Safety)
+# -----------------------------------------------------------------------------
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+
+# -----------------------------------------------------------------------------
+# 7. Optimization & Third-Party Compatibility
 # -----------------------------------------------------------------------------
 -allowaccessmodification
 -repackageclasses ''

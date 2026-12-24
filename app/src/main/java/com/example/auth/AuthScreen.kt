@@ -65,10 +65,11 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var autoSignInJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     LaunchedEffect(Unit) {
         val credentialManager = CredentialManager.create(context)
-        attemptAutoSignIn(
+        autoSignInJob = attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = onAuthSuccess,
@@ -106,6 +107,11 @@ fun AuthScreen(
                 ) {
                     AuthSignInContent(
                         errorMessage = errorMessage,
+                        onBeforeSignIn = {
+                            errorMessage = null
+                            autoSignInJob?.cancel()
+                            autoSignInJob = null
+                        },
                         onAuthSuccess = {
                             errorMessage = null
                             onAuthSuccess()
@@ -131,6 +137,11 @@ fun AuthScreen(
                 )
                 AuthSignInContent(
                     errorMessage = errorMessage,
+                    onBeforeSignIn = {
+                        errorMessage = null
+                        autoSignInJob?.cancel()
+                        autoSignInJob = null
+                    },
                     onAuthSuccess = {
                         errorMessage = null
                         onAuthSuccess()
@@ -225,6 +236,7 @@ private fun AuthHeroPane(modifier: Modifier = Modifier) {
 @Composable
 private fun AuthSignInContent(
     errorMessage: String?,
+    onBeforeSignIn: () -> Unit,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -255,7 +267,8 @@ private fun AuthSignInContent(
 
                 GoogleSignInButton(
                     onAuthSuccess = onAuthSuccess,
-                    onAuthError = onAuthError
+                    onAuthError = onAuthError,
+                    onBeforeSignIn = onBeforeSignIn
                 )
 
                 if (errorMessage != null) {

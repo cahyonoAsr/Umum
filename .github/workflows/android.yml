@@ -90,7 +90,7 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/testDebugUnitTest/
 
-      - name: Prepare Release Keystore (Secrets atau Sementara CI)
+      - name: Prepare Release Keystore (Secrets atau Sertifikat Terdaftar Firebase)
         id: release_keystore
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -98,9 +98,26 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/my-upload-key.jks"
+            echo "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$GITHUB_WORKSPACE/my-upload-key.jks"
+            RELEASE_SHA1=$(keytool -list -v -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" -storepass "$STORE_PASSWORD" -alias upload 2>/dev/null | grep -m1 "SHA1:" | awk '{print $2}')
             echo "mode=secrets" >> "$GITHUB_OUTPUT"
             echo "keystore_path=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_OUTPUT"
+            echo "RELEASE_SIGNING_SHA1=${RELEASE_SHA1:-UNKNOWN}" >> "$GITHUB_ENV"
+          elif [ -f debug.keystore ]; then
+            TEMP_KS="$RUNNER_TEMP/ci-release-from-debug.jks"
+            cp debug.keystore "$TEMP_KS"
+            keytool -changealias \
+              -keystore "$TEMP_KS" \
+              -storepass android \
+              -alias androiddebugkey \
+              -destalias upload \
+              -keypass android
+            RELEASE_SHA1=$(keytool -list -v -keystore "$TEMP_KS" -storepass android -alias upload 2>/dev/null | grep -m1 "SHA1:" | awk '{print $2}')
+            echo "Using Firebase-registered certificate for Release R8 build. SHA-1: $RELEASE_SHA1"
+            echo "mode=firebase_debug_cert" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=$TEMP_KS" >> "$GITHUB_OUTPUT"
+            echo "temp_pass=android" >> "$GITHUB_OUTPUT"
+            echo "RELEASE_SIGNING_SHA1=${RELEASE_SHA1:-UNKNOWN}" >> "$GITHUB_ENV"
           else
             TEMP_PASS=$(openssl rand -hex 16)
             echo "::add-mask::$TEMP_PASS"
@@ -117,6 +134,7 @@ jobs:
             echo "mode=temp" >> "$GITHUB_OUTPUT"
             echo "keystore_path=$TEMP_KS" >> "$GITHUB_OUTPUT"
             echo "temp_pass=$TEMP_PASS" >> "$GITHUB_OUTPUT"
+            echo "RELEASE_SIGNING_SHA1=TEMP_UNREGISTERED" >> "$GITHUB_ENV"
           fi
 
       - name: Build Release APK & AAB dengan R8 Full Mode
@@ -164,10 +182,13 @@ jobs:
               echo "- Ukuran \`mapping.prt\` (R8): \`$MAPPING_SIZE\`"
             fi
             echo "- Simbol tidak terpakai dihapus (\`usage.txt\`): \`$USAGE_LINES\` baris"
+            echo "- SHA-1 Tanda Tangan Release: \`${RELEASE_SIGNING_SHA1:-UNKNOWN}\`"
             if [ "${{ steps.release_keystore.outputs.mode }}" = "secrets" ]; then
               echo "- Status tanda tangan: **Release Secrets terpasang** (siap Play Store & Google Sign-In jika SHA-1 terdaftar)."
+            elif [ "${{ steps.release_keystore.outputs.mode }}" = "firebase_debug_cert" ]; then
+              echo "- Status tanda tangan: **Sertifikat terdaftar Firebase (dari debug.keystore)** — Google Sign-In & Firestore langsung aktif di APK Release R8."
             else
-              echo "- Status tanda tangan: **Keystore sementara CI** (valid untuk verifikasi ukuran, optimasi R8, dan \`mapping.txt\`; gunakan \`UmumRsmpp-debug-apk\` atau pasang GitHub Secrets untuk Google Sign-In/Play Store)."
+              echo "- Status tanda tangan: **Keystore sementara CI** (SHA-1 belum terdaftar di Firebase; gunakan \`UmumRsmpp-debug-apk\` atau pasang GitHub Secrets)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -196,4 +217,4 @@ jobs:
       - name: Clean up temporary keystore
         if: always()
         run: |
-          rm -f "$GITHUB_WORKSPACE/my-upload-key.jks" "$RUNNER_TEMP/ci-temp-upload-key.jks"
+          rm -f "$GITHUB_WORKSPACE/my-upload-key.jks" "$RUNNER_TEMP/ci-temp-upload-key.jks" "$RUNNER_TEMP/ci-release-from-debug.jks"
